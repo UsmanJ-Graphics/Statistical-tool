@@ -6,7 +6,7 @@
 #include <unordered_map>
 #include "SurveyRespondent.h"
 #include "FileImporter.h"
-
+#include<iostream>
 namespace Statix {
 
     // =========================================================================
@@ -60,6 +60,17 @@ namespace Statix {
                 if (g.reversed)
                     v = static_cast<float>(likertMax + likertMin) - v;
                 sum += v;
+                ++count;
+            }
+            for (const auto& col : g.columns)
+            {
+                auto it = likertValues.find(col);
+                if (it == likertValues.end()) {
+                    std::cout << "[GroupScore] MISSING col: '" << col << "'\n";
+                    continue;
+                }
+                if (it->second < 0.f) continue;
+                sum += it->second;
                 ++count;
             }
             return count > 0 ? sum / static_cast<float>(count) : 0.f;
@@ -144,6 +155,13 @@ namespace Statix {
         // ---------------------------------------------------------------------
         const SurveySchema& GetSchema() const { return schema_; }
 
+
+        const ScoreGroup* FindScoreGroup(const std::string& name) const
+        {
+            for (const auto& g : scoreGroups_)
+                if (g.name == name) return &g;
+            return nullptr;
+        }
         // ---------------------------------------------------------------------
         // Schema Editor mutations — called from the Schema Editor UI tab.
         // All trigger a RebuildGroups() so GetMetricColumn() stays consistent.

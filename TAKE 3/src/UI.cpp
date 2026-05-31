@@ -27,7 +27,6 @@
     style.WindowRounding = 0.f;
     style.WindowBorderSize = 1.f;
     style.WindowPadding = ImVec2(16.f, 20.f);
-
     ImGui::SetNextWindowPos(ImVec2(0.f, 0.f), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2((float)sidebarWidth, (float)winHeight), ImGuiCond_Always);
     ImGui::Begin("BrandSidebar", nullptr,
@@ -62,14 +61,14 @@
     ImGui::PopStyleColor(3);
     ImGui::Spacing();
     };
-
+    
     // Nav items — indices must match selectedTab cases in main.cpp
-    NavButton("[#]", "Dashboard", 0);
-    NavButton("[^]", "Charts", 1);
-    NavButton("[*]", "Analytics", 2);
-    NavButton("[~]", "Schema Editor", 3);  // NEW
-    NavButton("[T]", "Theme Settings", 4);
-    NavButton("[+]", "New Data from Text", 5);
+    NavButton("", "Dashboard", 0);
+    NavButton("", "Charts", 1);
+    NavButton("", "Analytics", 2);
+    NavButton("", "Schema Editor", 3);
+    NavButton("", "Theme Settings", 4);
+    NavButton("", "New Data from Text", 5);
 
     // Footer
     ImGui::Spacing(); ImGui::Spacing();

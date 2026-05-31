@@ -2,45 +2,26 @@
 #include <vector>
 #include <string>
 #include <algorithm>
+#include <functional>
 #include "imgui.h"
 #include "SurveyRespondent.h"
 #include "StatisticsEngine.h"
+#include "DataManager.h"
+
 namespace Statix {
     namespace UI {
-        /*=====================================================================
-          Advanced Control‑Panel UI
-          – Tab bar with three distinct views:
-             1️⃣ Raw spreadsheet (scrollable table)
-             2️⃣ Descriptive statistics (combo → card widget)
-             3️⃣ Correlation & regression (matrix + formula)
-          The functions are deliberately **stateless** (no blocking calls) and
-          expect the caller to pass a reference to the already‑populated
-          `std::vector<SurveyRespondent>` data store.
-        =====================================================================*/
+
         class ControlPanel
         {
         public:
-            explicit ControlPanel(std::vector<SurveyRespondent>& data)
-                : respondents_(data), currentTab_(0), selectedStat_(0)
+            explicit ControlPanel(DataManager& dm)
+                : dm_(dm)
             {
-                // Populate the combo list with the variables we can calculate.
-                statNames_ = {
-                    "Age",
-                    "Hours",               // raw float hour value
-                    "Exposure Score",
-                    "Normalization Score",
-                    "Platform Attitude",
-                    "RealWorld Score",
-                    "Total Score"
-                };
             }
-            /** Call once per ImGui frame (e.g. from UI::draw_control_panel). */
+
             void Render()
             {
-                // --------------------------------------------------------------
-                // Tab Bar – three tabs, style friendly for a side‑bar layout.
-                // --------------------------------------------------------------
-                if (ImGui::BeginTabBar("##ControlPanelTabs", ImGuiTabBarFlags_None))
+                if (ImGui::BeginTabBar("##ControlPanelTabs"))
                 {
                     if (ImGui::BeginTabItem("Raw Spreadsheet"))
                     {
@@ -60,194 +41,307 @@ namespace Statix {
                     ImGui::EndTabBar();
                 }
             }
+
         private:
             // -----------------------------------------------------------------
-            // 1️⃣ Raw Spreadsheet view – a scrollable ImGui table.
+            // Helpers
+            // -----------------------------------------------------------------
+
+            // Returns the current metric names depending on mode
+            const std::vector<std::string>& MetricNames()
+            {
+                if (metricNamesDirty_)
+                {
+                    cachedMetricNames_ = dm_.GetActiveMetricNames();
+                    // Build a vector of const char* ImGui needs for Combo
+                    metricNamePtrs_.clear();
+                    for (const auto& s : cachedMetricNames_)
+                        metricNamePtrs_.push_back(s.c_str());
+                    metricNamesDirty_ = false;
+                }
+                return cachedMetricNames_;
+            }
+
+            // Get a float column by metric name, with -1 values filtered out
+            std::vector<float> GetColumn(const std::string& metric)
+            {
+                return dm_.GetMetricColumn(metric);  // already filters -1.f
+            }
+
+            // Build paired (x,y) vectors skipping missing values in either
+            void GetPairedColumns(const std::string& mx, const std::string& my,
+                std::vector<float>& xs, std::vector<float>& ys)
+            {
+                xs.clear(); ys.clear();
+
+                if (dm_.IsSociologyMode())
+                {
+                    // Sociology: metrics are computed scores, always valid
+                    xs = GetColumn(mx);
+                    ys = GetColumn(my);
+                    return;
+                }
+
+                // Generic: pair up per-respondent to handle missing values
+                const auto& respondents = dm_.GetGenericRespondents();
+                const auto& schema = dm_.GetSchema();
+                const auto* gx = dm_.FindScoreGroup(mx);
+                const auto* gy = dm_.FindScoreGroup(my);
+                if (!gx || !gy) return;
+
+                for (const auto& r : respondents)
+                {
+                    float x = r.GroupScore(*gx, schema.likertMin, schema.likertMax);
+                    float y = r.GroupScore(*gy, schema.likertMin, schema.likertMax);
+                    if (x >= 0.f && y >= 0.f)
+                    {
+                        xs.push_back(x);
+                        ys.push_back(y);
+                    }
+                }
+            }
+
+            // -----------------------------------------------------------------
+            // 1. Spreadsheet Tab
             // -----------------------------------------------------------------
             void RenderSpreadsheetTab()
             {
-                constexpr int NUM_COLUMNS = 24; // same as CSV column count
-                static ImGuiTableFlags flags = ImGuiTableFlags_Resizable |
-                    ImGuiTableFlags_Borders |
-                    ImGuiTableFlags_RowBg |
-                    ImGuiTableFlags_ScrollY |
-                    ImGuiTableFlags_SizingFixedFit;
-                // Header titles (must stay in sync with SurveyRespondent order)
-                static const char* columnHeaders[NUM_COLUMNS] = {
-                    "Timestamp","Gender","Age","Education","Hours","Platform","Content",
-                    // Q7‑Q21 (15 values)
-                    "Q7","Q8","Q9","Q10","Q11","Q12","Q13","Q14","Q15","Q16","Q17","Q18","Q19","Q20","Q21",
-                    "Comment1","Comment2"
-                };
+                const auto& cols = dm_.GetActiveColumnNames();
+                if (cols.empty()) { ImGui::TextUnformatted("No data loaded."); return; }
+
+                static ImGuiTableFlags flags =
+                    ImGuiTableFlags_Resizable | ImGuiTableFlags_Borders |
+                    ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
+                    ImGuiTableFlags_ScrollX | ImGuiTableFlags_SizingFixedFit;
+
                 ImGui::BeginChild("##SpreadsheetScroll", ImVec2(0, 0), false);
-                if (ImGui::BeginTable("##SpreadsheetTable", NUM_COLUMNS, flags))
+                if (ImGui::BeginTable("##Sheet", static_cast<int>(cols.size()), flags))
                 {
-                    // Header row
-                    for (int c = 0; c < NUM_COLUMNS; ++c)
-                        ImGui::TableSetupColumn(columnHeaders[c], ImGuiTableColumnFlags_WidthStretch);
+                    for (const auto& c : cols)
+                        ImGui::TableSetupColumn(c.c_str(), ImGuiTableColumnFlags_WidthStretch);
                     ImGui::TableHeadersRow();
-                    // Data rows – **no heavy work**, just direct access.
-                    for (const auto& r : respondents_)
+
+                    if (dm_.IsSociologyMode())
                     {
-                        ImGui::TableNextRow();
-                        ImGui::TableNextColumn(); ImGui::TextUnformatted(r.timestamp.c_str());
-                        ImGui::TableNextColumn(); ImGui::TextUnformatted(r.gender.c_str());
-                        ImGui::TableNextColumn(); ImGui::Text("%d", r.age);
-                        ImGui::TableNextColumn(); ImGui::TextUnformatted(r.education.c_str());
-                        ImGui::TableNextColumn(); ImGui::Text("%.2f", r.hours);
-                        ImGui::TableNextColumn(); ImGui::TextUnformatted(r.platform.c_str());
-                        ImGui::TableNextColumn(); ImGui::TextUnformatted(r.content.c_str());
-                        // Q7‑Q21
-                        for (size_t i = 0; i < r.likertResponses.size(); ++i)
+                        for (const auto& r : dm_.GetRespondents())
                         {
-                            ImGui::TableNextColumn();
-                            ImGui::Text("%d", r.likertResponses[i]);
+                            ImGui::TableNextRow();
+                            ImGui::TableNextColumn(); ImGui::TextUnformatted(r.timestamp.c_str());
+                            ImGui::TableNextColumn(); ImGui::TextUnformatted(r.gender.c_str());
+                            ImGui::TableNextColumn(); ImGui::TextUnformatted(r.ageGroup.c_str());
+                            ImGui::TableNextColumn(); ImGui::TextUnformatted(r.education.c_str());
+                            ImGui::TableNextColumn(); ImGui::TextUnformatted(r.hours.c_str());
+                            ImGui::TableNextColumn(); ImGui::TextUnformatted(r.platform.c_str());
+                            ImGui::TableNextColumn(); ImGui::TextUnformatted(r.contentPref.c_str());
+                            for (int v : r.responses)
+                            {
+                                ImGui::TableNextColumn();
+                                ImGui::Text("%d", v);
+                            }
                         }
-                        ImGui::TableNextColumn(); ImGui::TextUnformatted(r.comment1.c_str());
-                        ImGui::TableNextColumn(); ImGui::TextUnformatted(r.comment2.c_str());
+                    }
+                    else
+                    {
+                        for (const auto& r : dm_.GetGenericRespondents())
+                        {
+                            ImGui::TableNextRow();
+                            for (const auto& col : cols)
+                            {
+                                ImGui::TableNextColumn();
+                                // Check demographics first
+                                auto dit = r.demographics.find(col);
+                                if (dit != r.demographics.end())
+                                {
+                                    ImGui::TextUnformatted(dit->second.c_str());
+                                    continue;
+                                }
+                                // Then Likert values
+                                auto lit = r.likertValues.find(col);
+                                if (lit != r.likertValues.end() && lit->second >= 0.f)
+                                    ImGui::Text("%.2f", lit->second);
+                                else
+                                    ImGui::TextUnformatted("—");
+                            }
+                        }
                     }
                     ImGui::EndTable();
                 }
                 ImGui::EndChild();
             }
+
             // -----------------------------------------------------------------
-            // 2️⃣ Descriptive statistics tab – combo + card widget.
+            // 2. Descriptive Stats Tab
             // -----------------------------------------------------------------
             void RenderStatsTab()
             {
-                // Combo to choose the variable we want to analyse.
+                const auto& names = MetricNames();
+                if (names.empty()) { ImGui::TextUnformatted("No data loaded."); return; }
+
+                // Clamp selection if data reloaded with fewer metrics
+                if (selectedStat_ >= static_cast<int>(names.size()))
+                    selectedStat_ = 0;
+
                 ImGui::PushItemWidth(-1);
-                if (ImGui::Combo("##VariableCombo", &selectedStat_, statNames_.data(),
-                    static_cast<int>(statNames_.size())))
-                {
-                    // user changed selection – clear cached results so they are recomputed.
-                    cacheValid_ = false;
-                }
+                bool changed = ImGui::Combo("##StatCombo",
+                    &selectedStat_,
+                    metricNamePtrs_.data(),
+                    static_cast<int>(metricNamePtrs_.size()));
                 ImGui::PopItemWidth();
-                // -----------------------------------------------------------------
-                // Compute stats **once per selection** (cached) – cheap O(N).
-                // -----------------------------------------------------------------
-                if (!cacheValid_)
+
+                if (changed || !statCacheValid_)
                 {
-                    const auto accessor = GetAccessorForCurrentStat();
-                    cachedStats_ = Statix::StatisticsEngine::Compute(
-                        respondents_,
-                        accessor,
-                        statNames_[selectedStat_]);   // returns a formatted ASCII table string
-                    cacheValid_ = true;
+                    const std::string& metric = names[selectedStat_];
+                    auto col = GetColumn(metric);
+
+                    if (col.empty())
+                    {
+                        cachedStats_ = "No valid data for: " + metric;
+                    }
+                    else
+                    {
+                        std::ostringstream oss;
+                        oss << std::fixed << std::setprecision(3);
+                        oss << "Metric : " << metric << "\n";
+                        oss << "N      : " << col.size() << "\n";
+                        oss << "Mean   : " << Stats::Mean(col) << "\n";
+                        oss << "Median : " << Stats::Median(col) << "\n";
+                        oss << "StdDev : " << Stats::StdDev(col) << "\n";
+                        oss << "Var    : " << Stats::Variance(col) << "\n";
+                        auto [mn, mx] = std::minmax_element(col.begin(), col.end());
+                        oss << "Min    : " << *mn << "\n";
+                        oss << "Max    : " << *mx << "\n";
+                        oss << "Range  : " << (*mx - *mn) << "\n";
+                        cachedStats_ = oss.str();
+                    }
+                    statCacheValid_ = true;
                 }
-                // Card‑style rendering (rounded frame, subtle shadow)
-                ImGui::BeginChild("##StatsCard", ImVec2(0, 0), true,
-                    ImGuiWindowFlags_NoScrollbar);
-                ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.09f, 0.11f, 0.13f, 1.0f));
-                ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 8.0f);
+
+                ImGui::BeginChild("##StatsCard", ImVec2(0, 0), true);
                 ImGui::TextUnformatted(cachedStats_.c_str());
-                ImGui::PopStyleVar();
-                ImGui::PopStyleColor();
                 ImGui::EndChild();
             }
+
             // -----------------------------------------------------------------
-            // 3️⃣ Correlation & regression tab.
+            // 3. Correlation & Regression Tab
             // -----------------------------------------------------------------
             void RenderCorrelationTab()
             {
-                // -----------------------------------------------------------------
-                // UI – two combo boxes to pick X and Y variables.
-                // -----------------------------------------------------------------
-                static int comboX = 0, comboY = 1; // default to first two entries
-                ImGui::PushItemWidth(-1);
-                ImGui::Combo("##XVariable", &comboX, statNames_.data(),
-                    static_cast<int>(statNames_.size()));
-                ImGui::Combo("##YVariable", &comboY, statNames_.data(),
-                    static_cast<int>(statNames_.size()));
-                ImGui::PopItemWidth();
-                // -----------------------------------------------------------------
-                // Compute Pearson correlation (once per combo change)
-                // -----------------------------------------------------------------
-                if (comboX != lastComboX_ || comboY != lastComboY_)
+                const auto& names = MetricNames();
+                if (names.size() < 2)
                 {
-                    auto xAcc = GetAccessorForStat(comboX);
-                    auto yAcc = GetAccessorForStat(comboY);
-                    corrResult_ = Statix::StatisticsEngine::Pearson(
-                        respondents_, xAcc, yAcc);
-                    regResult_ = Statix::StatisticsEngine::LinearRegression(
-                        respondents_, xAcc, yAcc);
-                    // Create a tiny printable formula for the UI.
-                    if (regResult_.valid)
-                        regressionFormula_ = statNames_[comboY] + " = " +
-                        std::to_string(regResult_.slope) + " * " +
-                        statNames_[comboX] + " + " +
-                        std::to_string(regResult_.intercept);
-                    else
-                        regressionFormula_ = "Regression not available";
-                    lastComboX_ = comboX;
-                    lastComboY_ = comboY;
+                    ImGui::TextUnformatted("Need at least 2 metrics for correlation.");
+                    return;
                 }
-                // -----------------------------------------------------------------
-                // Display correlation matrix cell (1x1 for pair) – colour‑coded.
-                // -----------------------------------------------------------------
-                ImGui::BeginChild("##CorrelationBox", ImVec2(0, 150), true);
-                const float r = corrResult_.r;
-                ImVec4 bg = (r > 0.0f) ? ImVec4(0.2f, 0.8f, 0.2f, 0.4f)   // positive = green‑ish
-                    : ImVec4(0.8f, 0.2f, 0.2f, 0.4f);  // negative = red‑ish
-                ImGui::PushStyleColor(ImGuiCol_ChildBg, bg);
-                ImGui::BeginChild("##CorrInner", ImVec2(0, 0));
-                if (corrResult_.valid)
-                    ImGui::Text("Pearson r (%s ↔ %s) = %.4f",
-                        statNames_[comboX].c_str(),
-                        statNames_[comboY].c_str(),
-                        r);
+
+                // Clamp indices
+                if (comboX_ >= static_cast<int>(names.size())) comboX_ = 0;
+                if (comboY_ >= static_cast<int>(names.size())) comboY_ = 1;
+
+                ImGui::PushItemWidth(-1);
+                bool xChanged = ImGui::Combo("X##CorrX", &comboX_,
+                    metricNamePtrs_.data(),
+                    static_cast<int>(metricNamePtrs_.size()));
+                bool yChanged = ImGui::Combo("Y##CorrY", &comboY_,
+                    metricNamePtrs_.data(),
+                    static_cast<int>(metricNamePtrs_.size()));
+                ImGui::PopItemWidth();
+
+                if (xChanged || yChanged || corrDirty_)
+                {
+                    const std::string& mx = names[comboX_];
+                    const std::string& my = names[comboY_];
+
+                    std::vector<float> xs, ys;
+                    GetPairedColumns(mx, my, xs, ys);
+
+                    if (xs.size() < 3)
+                    {
+                        corrValue_ = 0.f;
+                        corrValid_ = false;
+                        regrFormula_ = "Insufficient paired data (n < 3)";
+                        rSquared_ = 0.f;
+                    }
+                    else
+                    {
+                        corrValue_ = Stats::Pearson(xs, ys);
+                        corrValid_ = true;
+
+                        auto reg = Stats::LinearRegression(xs, ys);
+                        rSquared_ = reg.rSquared;
+
+                        std::ostringstream f;
+                        f << std::fixed << std::setprecision(4);
+                        f << my << " = " << reg.slope << " * " << mx
+                            << (reg.intercept >= 0.f ? " + " : " - ")
+                            << std::abs(reg.intercept);
+                        regrFormula_ = f.str();
+
+                        pairCount_ = static_cast<int>(xs.size());
+                    }
+                    corrDirty_ = false;
+                }
+
+                // ── Correlation display ───────────────────────────────────────
+                ImGui::Separator();
+                ImGui::TextUnformatted("Pearson Correlation");
+                ImGui::Separator();
+
+                if (corrValid_)
+                {
+                    float r = corrValue_;
+                    ImVec4 col = (r > 0.3f) ? ImVec4(0.2f, 0.8f, 0.2f, 1.f)
+                        : (r < -0.3f) ? ImVec4(0.9f, 0.3f, 0.3f, 1.f)
+                        : ImVec4(0.8f, 0.8f, 0.2f, 1.f);
+                    ImGui::PushStyleColor(ImGuiCol_Text, col);
+                    ImGui::Text("r = %.4f  (n = %d)", r, pairCount_);
+                    ImGui::PopStyleColor();
+
+                    // Interpretation
+                    const char* interp =
+                        std::abs(r) >= 0.7f ? "Strong" :
+                        std::abs(r) >= 0.4f ? "Moderate" :
+                        std::abs(r) >= 0.2f ? "Weak" : "Negligible";
+                    const char* dir = r >= 0.f ? "positive" : "negative";
+                    ImGui::Text("(%s %s correlation)", interp, dir);
+                }
                 else
-                    ImGui::Text("Correlation undefined (constant data)");
-                ImGui::EndChild();
-                ImGui::PopStyleColor();
-                ImGui::EndChild();
-                // -----------------------------------------------------------------
-                // Show regression formula.
-                // -----------------------------------------------------------------
+                {
+                    ImGui::TextUnformatted("Correlation undefined.");
+                }
+
+                // ── Regression display ────────────────────────────────────────
                 ImGui::Separator();
                 ImGui::TextUnformatted("Linear Regression");
                 ImGui::Separator();
-                ImGui::Text("%s", regressionFormula_.c_str());
-                if (regResult_.valid)
-                    ImGui::Text("R² = %.4f", regResult_.rSquared);
+                ImGui::TextUnformatted(regrFormula_.c_str());
+                if (corrValid_)
+                    ImGui::Text("R² = %.4f", rSquared_);
             }
+
             // -----------------------------------------------------------------
-            // Helper: return a lambda extracting the currently selected metric.
+            // Members
             // -----------------------------------------------------------------
-            auto GetAccessorForCurrentStat()
-            {
-                return GetAccessorForStat(selectedStat_);
-            }
-            std::function<float(const SurveyRespondent&)> GetAccessorForStat(int idx)
-            {
-                // Map indices to concrete getters – keep in sync with `statNames_`.
-                switch (idx)
-                {
-                case 0:  return [](const SurveyRespondent& r) { return static_cast<float>(r.age); };
-                case 1:  return [](const SurveyRespondent& r) { return r.hours; };
-                case 2:  return [](const SurveyRespondent& r) { return r.exposureScore(); };
-                case 3:  return [](const SurveyRespondent& r) { return r.normalizationScore(); };
-                case 4:  return [](const SurveyRespondent& r) { return r.platformAttitude(); };
-                case 5:  return [](const SurveyRespondent& r) { return r.realWorldScore(); };
-                case 6:  return [](const SurveyRespondent& r) { return r.totalScore(); };
-                default: return [](const SurveyRespondent&) { return 0.0f; };
-                }
-            }
-            // -----------------------------------------------------------------
-            // Member data
-            // -----------------------------------------------------------------
-            std::vector<SurveyRespondent>& respondents_;
-            int   currentTab_;                 // ImGui selected tab (unused – ImGui manages it)
-            int   selectedStat_;               // index into `statNames_`
-            std::vector<std::string> statNames_;
-            // Cached descriptive‑stats ASCII output (re‑computed only when combo changes)
+            DataManager& dm_;
+
+            // Metric name cache
+            std::vector<std::string>  cachedMetricNames_;
+            std::vector<const char*>  metricNamePtrs_;
+            bool                      metricNamesDirty_ = true;
+
+            // Stats tab
+            int         selectedStat_ = 0;
             std::string cachedStats_;
-            bool        cacheValid_ = false;
-            // Correlation / regression state
-            int   comboX = 0, comboY = 1;
-            int   lastComboX_ = -1, lastComboY_ = -1;
-            Statix::StatisticsEngine::CorrelationResult corrResult_{ 0.0f,false };
-            Statix::StatisticsEngine::RegressionResult   regResult_{ 0.0f,0.0f,0.0f,false };
-            std::string regressionFormula_;
+            bool        statCacheValid_ = false;
+
+            // Correlation tab
+            int         comboX_ = 0, comboY_ = 1;
+            float       corrValue_ = 0.f;
+            bool        corrValid_ = false;
+            bool        corrDirty_ = true;
+            float       rSquared_ = 0.f;
+            int         pairCount_ = 0;
+            std::string regrFormula_;
         };
+
+    } // namespace UI
+}

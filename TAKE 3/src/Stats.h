@@ -65,8 +65,7 @@ namespace Statix {
         }
 
         /*----------------------- Correlation --------------------------------*/
-        inline float Pearson(const std::vector<float>& X,
-            const std::vector<float>& Y)
+        inline float Pearson(const std::vector<float>& X, const std::vector<float>& Y)
         {
             if (X.empty() || X.size() != Y.size()) return 0.0f;
 
@@ -74,7 +73,9 @@ namespace Statix {
             float meanY = Mean(Y);
             float stdX = StdDev(X);
             float stdY = StdDev(Y);
-            if (stdX == 0.0f || stdY == 0.0f) return 0.0f;
+
+            // Prevent division by zero
+            if (stdX < 1e-9f || stdY < 1e-9f) return 0.0f;
 
             double cov = 0.0;
             for (size_t i = 0; i < X.size(); ++i)

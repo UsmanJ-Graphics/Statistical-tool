@@ -370,18 +370,12 @@ namespace Statix {
     {
         // Step 1: normalize unicode punctuation
         std::string temp = raw;
-        // en-dash → hyphen
         const std::string enDash = "\xE2\x80\x93";
-        size_t pos = 0;
-        while ((pos = temp.find(enDash, pos)) != std::string::npos) {
-            temp.replace(pos, enDash.length(), "-"); ++pos;
-        }
-        // curly apostrophe → straight
         const std::string curlyApos = "\xE2\x80\x99";
+        size_t pos = 0;
+        while ((pos = temp.find(enDash, pos)) != std::string::npos) { temp.replace(pos, enDash.length(), "-");  ++pos; }
         pos = 0;
-        while ((pos = temp.find(curlyApos, pos)) != std::string::npos) {
-            temp.replace(pos, curlyApos.length(), "'"); ++pos;
-        }
+        while ((pos = temp.find(curlyApos, pos)) != std::string::npos) { temp.replace(pos, curlyApos.length(), "'"); ++pos; }
 
         // Step 2: lowercase + trim
         std::string v = temp;
@@ -391,15 +385,15 @@ namespace Statix {
         if (e != std::string::npos) v.erase(e + 1);
         if (v.empty()) return -1.f;
 
-        // ── Screen time hours ────────────────────────────────────────────
+        // ── Hours ranges (must come before stof — "7-8 hours" would parse as 7) ──
         if (v.find("less than 2") != std::string::npos) return 1.f;
+        if (v.find("less than 5") != std::string::npos) return 1.f;
+        if (v.find("more than 8") != std::string::npos) return 4.f;
         if (v.find("more than 6") != std::string::npos) return 4.f;
-        if (v.find("2") != std::string::npos &&
-            v.find("4") != std::string::npos &&
-            v.find("hour") != std::string::npos) return 2.f;
-        if (v.find("4") != std::string::npos &&
-            v.find("6") != std::string::npos &&
-            v.find("hour") != std::string::npos) return 3.f;
+        if (v.find("7") != std::string::npos && v.find("8") != std::string::npos && v.find("hour") != std::string::npos) return 3.f;
+        if (v.find("5") != std::string::npos && v.find("6") != std::string::npos && v.find("hour") != std::string::npos) return 2.f;
+        if (v.find("4") != std::string::npos && v.find("6") != std::string::npos && v.find("hour") != std::string::npos) return 3.f;
+        if (v.find("2") != std::string::npos && v.find("4") != std::string::npos && v.find("hour") != std::string::npos) return 2.f;
 
         // ── Yes qualified forms ──────────────────────────────────────────
         if (v.find("yes, a lot") != std::string::npos) return 3.f;
@@ -420,15 +414,15 @@ namespace Statix {
             }
         }
 
-        // ── Agree / disagree ─────────────────────────────────────────────
+        // ── Agree / disagree ("disagree" BEFORE "agree" — "disagree" contains "agree") ──
         if (v.find("strongly agree") != std::string::npos) return 5.f;
         if (v.find("strongly disagree") != std::string::npos) return 1.f;
-        if (v.find("agree") != std::string::npos) return 4.f;
         if (v.find("disagree") != std::string::npos) return 2.f;
+        if (v.find("agree") != std::string::npos) return 4.f;
         if (v == "neutral" || v == "neither")                  return 3.f;
         if (v.find("neutral") != std::string::npos) return 3.f;
 
-        // ── Satisfaction ─────────────────────────────────────────────────
+        // ── Satisfaction ("dissatisfied" BEFORE "satisfied") ─────────────
         if (v.find("very satisfied") != std::string::npos) return 5.f;
         if (v.find("very dissatisfied") != std::string::npos) return 1.f;
         if (v.find("dissatisfied") != std::string::npos) return 2.f;
@@ -496,7 +490,7 @@ namespace Statix {
         if (v == "none" || v == "not at all") return 0.f;
         if (v == "low" || v == "a little")  return 1.f;
         if (v == "medium" || v == "moderate") return 3.f;
-        if (v == "high" || v == "a lot")      return 4.f;
+        if (v == "high" || v == "a lot")    return 4.f;
         if (v == "very high")                 return 5.f;
 
         // ── Door / choice ────────────────────────────────────────────────
@@ -523,18 +517,34 @@ namespace Statix {
         for (const auto& col : schema.likertCols)
         {
             std::string raw = GetField(row, col);
-            float val = 0.f;
 
-            if (!raw.empty())
+            if (raw.empty())
             {
-                float mapped = UniversalTextToScore(raw);
-                val = (mapped >= 0.f) ? mapped : 0.f;
+                // Column not found — key mismatch or genuinely missing cell.
+                // Store as -1 so callers can distinguish missing from zero.
+                out.likertValues[col] = -1.f;
+                std::cout << "[ParseGenericRow] WARNING: empty field for col '"
+                    << col << "'\n";
+                continue;
             }
 
-            out.likertValues[col] = val;
+            float mapped = UniversalTextToScore(raw);
+
+            if (mapped < 0.f)
+            {
+                // Answer was found but not recognized by any mapping rule.
+                // Store as -1 and log so you can add the pattern later.
+                out.likertValues[col] = -1.f;
+                std::cout << "[ParseGenericRow] UNRECOGNIZED value: '"
+                    << raw << "' in col '" << col << "'\n";
+            }
+            else
+            {
+                out.likertValues[col] = mapped;
+            }
         }
 
-        return true;  // never drop rows
+        return true;
     }
     // =========================================================================
     // BuildDefaultScoreGroups
@@ -638,35 +648,39 @@ namespace Statix {
     // GetMetricColumn
     // =========================================================================
     std::vector<float> DataManager::GetMetricColumn(const std::string& metric) const
+{
+    if (isSociologyMode_)
     {
-        if (isSociologyMode_)
-        {
-            std::vector<float> out;
-            out.reserve(respondents_.size());
-            for (const auto& r : respondents_)
-            {
-                if (metric == "Exposure Score")      out.push_back(r.ExposureScore());
-                else if (metric == "Normalization Score") out.push_back(r.NormalizationScore());
-                else if (metric == "Platform Attitude")   out.push_back(r.PlatformAttitude());
-                else if (metric == "RealWorld Score")     out.push_back(r.RealWorldScore());
-                else if (metric == "Total Score")         out.push_back(r.TotalScore());
-                else                                      out.push_back(0.f);
-            }
-            return out;
-        }
-
-        const ScoreGroup* group = nullptr;
-        for (const auto& g : scoreGroups_)
-            if (g.name == metric) { group = &g; break; }
-
         std::vector<float> out;
-        out.reserve(genericRespondents_.size());
-        if (!group) { out.assign(genericRespondents_.size(), 0.f); return out; }
-        for (const auto& r : genericRespondents_)
-            out.push_back(r.GroupScore(*group, schema_.likertMin, schema_.likertMax));
+        out.reserve(respondents_.size());
+        for (const auto& r : respondents_)
+        {
+            if      (metric == "Exposure Score")      out.push_back(r.ExposureScore());
+            else if (metric == "Normalization Score") out.push_back(r.NormalizationScore());
+            else if (metric == "Platform Attitude")   out.push_back(r.PlatformAttitude());
+            else if (metric == "RealWorld Score")     out.push_back(r.RealWorldScore());
+            else if (metric == "Total Score")         out.push_back(r.TotalScore());
+            else                                      out.push_back(0.f);
+        }
         return out;
     }
 
+    const ScoreGroup* group = nullptr;
+    for (const auto& g : scoreGroups_)
+        if (g.name == metric) { group = &g; break; }
+
+    std::vector<float> out;
+    out.reserve(genericRespondents_.size());
+    if (!group) { out.assign(genericRespondents_.size(), 0.f); return out; }
+
+    for (const auto& r : genericRespondents_)
+    {
+        float score = r.GroupScore(*group, schema_.likertMin, schema_.likertMax);
+        if (score >= 0.f)
+            out.push_back(score);
+    }
+    return out;
+}
     // =========================================================================
     // Clear
     // =========================================================================
@@ -920,10 +934,10 @@ namespace Statix {
 
             std::string norm = Normalise(t);
             if (norm.find("strongly agree") != std::string::npos) out[i] = 5;
-            else if (norm.find("agree") != std::string::npos) out[i] = 4;
-            else if (norm.find("neutral") != std::string::npos) out[i] = 3;
             else if (norm.find("strongly disagree") != std::string::npos) out[i] = 1;
             else if (norm.find("disagree") != std::string::npos) out[i] = 2;
+            else if (norm.find("agree") != std::string::npos) out[i] = 4;
+            else if (norm.find("neutral") != std::string::npos) out[i] = 3;
             else out[i] = 0;
         }
         return true;
