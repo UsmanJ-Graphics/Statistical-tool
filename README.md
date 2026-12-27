@@ -1,75 +1,58 @@
-STATIX Engine
-A real-time sociology survey analytics dashboard built with OpenGL + Dear ImGui
-STATIX Engine is a native Windows desktop application for loading, visualizing, and statistically analyzing Likert-scale survey data. It was built to support sociology research into social media's effects on society, providing researchers with an interactive, GPU-accelerated dashboard that turns raw CSV/XLSX datasets into actionable insights — no spreadsheet software required.
+<p align="center"><img src="assets/banner.svg" alt="STATIX Engine" width="100%"></p>
 
-Features
-Data Ingestion
+# STATIX Engine
 
-Native Windows file picker for loading CSV and XLSX datasets
-Paste-and-parse text input for rapid data entry without a file
-Append mode to merge new rows into an existing loaded dataset
-Schema-driven column mapping with case-insensitive header matching
+**A real-time sociology survey analytics dashboard in native C++ — OpenGL + Dear ImGui, no spreadsheet required.**
 
-Dashboard (Tab 1)
+![C++](https://img.shields.io/badge/C%2B%2B-informational?style=flat-square) ![OpenGL](https://img.shields.io/badge/OpenGL-informational?style=flat-square) ![Dear ImGui](https://img.shields.io/badge/Dear_ImGui-informational?style=flat-square) ![GLFW](https://img.shields.io/badge/GLFW-informational?style=flat-square) ![Statistics](https://img.shields.io/badge/Statistics-informational?style=flat-square)
 
-Per-metric summary cards: mean, median, std dev, min/max
-Gender breakdown with average total scores per group
-Full scrollable raw record matrix of all respondents
+## Overview
 
-Charts (Tab 2)
+STATIX Engine is a native Windows desktop application for loading, visualizing and statistically analyzing Likert-scale survey data. It was built to support sociology research into social media's effects on society, turning raw CSV/XLSX datasets into actionable insights through a GPU-accelerated dashboard. The packaged installer and screenshots are in [Statix-Setup](https://github.com/UsmanJ-Graphics/Statix-Setup).
 
-Bar chart with animated hover highlights (ImGui DrawList, fully integrated)
-Pie chart with explode-on-hover slice animation and legend
-Scatter plot with per-point hover tooltips
-Frequency histogram with configurable bins
-Live metric selector — switch charts without reloading data
+## Features
 
-Analytics (Tab 3)
+- **Data ingestion** — native file picker for CSV/XLSX, paste-and-parse text input, append mode to merge datasets, schema-driven column mapping with case-insensitive header matching.
+- **Dashboard** — per-metric summary cards (mean, median, std dev, min/max), gender breakdown with group averages, full scrollable respondent matrix.
+- **Charts** — bar chart with animated hover, pie chart with explode-on-hover, scatter plot with tooltips, configurable histogram, live metric switching.
+- **Analytics** — 5×5 Pearson correlation matrix, linear regression with slope/intercept/R² and verbal strength interpretation, regression-line scatter, descriptive-statistics table.
+- **Custom rendering** — chart/axis renderers and shaders written directly on OpenGL + ImGui DrawList.
 
-Full 5×5 Pearson correlation matrix across all sub-scores
-Linear regression with slope, intercept, R², and verbal strength interpretation
-Inline scatter plot with regression line overlay
-Descriptive statistics table: mean, median, std dev, variance, min, max
+## Demo preview
 
-Theme Settings (Tab 4)
+![Demo preview](assets/demo.svg)
 
-Live color pickers for bar base and highlight gradient
-Full ImGui style customization: window/frame/popup/menu colors
-Corner rounding and spacing sliders
-One-click reset to defaults
+*Animated preview illustrating the project's visuals (not a screen capture). Replace with a real capture when available.*
 
+## Tech stack
 
-Tech Stack
-LayerTechnologyRenderingOpenGL 3.3 Core ProfileUI FrameworkDear ImGuiWindowingGLFWGL LoaderGLADFile I/OCustom FileImporter (CSV + XLSX)StatisticsCustom Statix::Stats (mean, median, variance, Pearson, linear regression)LanguageC++17PlatformWindows (native file dialog via Comdlg32)
+- C++
+- OpenGL
+- Dear ImGui
+- GLFW
+- Statistics
 
-Sub-scores Computed
-Each survey respondent is automatically scored across five dimensions derived from their Likert responses (Q7–Q21):
+## Build & run
 
-Exposure Score — frequency and depth of social media consumption
-Normalization Score — acceptance of harmful content as normal
-Platform Attitude — trust and sentiment toward social platforms
-RealWorld Score — perceived real-world impact of online content
-Total Score — composite across all dimensions
+Windows + Visual Studio 2022. The included script configures CMake, builds Release and launches the app:
 
+```bat
+"TAKE 3uild.bat"
+```
 
-Getting Started
-bash# Clone the repo
-git clone https://github.com/your-username/statix-engine.git
+Or open `TAKE 3.slnx` in Visual Studio and build the `TAKE 3` project.
 
-# Build with your preferred CMake/MSVC setup
-cmake -B build -S .
-cmake --build build --config Release
+## Project structure
 
-# Run
-./build/Release/StatixEngine.exe
-Requirements: Windows 10+, OpenGL 3.3-capable GPU, MSVC or MinGW with C++17 support.
-Font: Loads C:/Windows/Fonts/arial.ttf — present on all standard Windows installations.
+```text
+TAKE 3/src/   data manager/processor, statistics engine, chart renderers, UI
+TAKE 3/*.csv  sample datasets
+```
 
-Data Format
-One respondent per row, comma-separated:
-Timestamp, Gender, Age, Education, Hours, Platform, Content,
-Q7, Q8, Q9, Q10, Q11, Q12, Q13, Q14, Q15, Q16, Q17r, Q18, Q19, Q20, Q21
-Likert values accepted as integers (1–5) or text (Strongly Agree, Agree, Neutral, Disagree, Strongly Disagree). Q17r is reverse-coded automatically.
+## Status
 
-License
-MIT License — free for academic and personal use.
+Working application; installer distributed via Statix-Setup. Animated demo preview is an illustrative preview — real screenshots are in Statix-Setup.
+
+---
+
+Built by [Usman Javed](https://github.com/UsmanJ-Graphics) · Graphics programmer & systems developer
