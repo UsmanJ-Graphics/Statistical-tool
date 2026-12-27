@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-label="STATIX Engine">
+<title>STATIX Engine — Survey analytics dashboard — OpenGL + ImGui</title>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#0a0e1a"/><stop offset="1" stop-color="#121a30"/>
+</linearGradient>
+<pattern id="grid" width="64" height="64" patternUnits="userSpaceOnUse">
+<path d="M64 0H0V64" fill="none" stroke="#ffffff" stroke-opacity=".05"/>
+</pattern>
+<radialGradient id="glow" cx=".5" cy=".5" r=".5">
+<stop offset="0" stop-color="#8c82ff" stop-opacity=".32"/><stop offset="1" stop-color="#8c82ff" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<rect width="1280" height="640" fill="url(#bg)"/>
+<rect width="1280" height="640" fill="url(#grid)"/>
+<circle cx="1170" cy="80" r="360" fill="url(#glow)"/>
+<circle cx="1170" cy="80" r="230" fill="none" stroke="#8c82ff" stroke-opacity=".35" stroke-width="2"/>
+<rect x="770" y="400" width="42" height="90" rx="8" fill="#8c82ff" fill-opacity=".88"/>
+<rect x="832" y="330" width="42" height="160" rx="8" fill="#8c82ff" fill-opacity=".88"/>
+<rect x="894" y="370" width="42" height="120" rx="8" fill="#8c82ff" fill-opacity=".88"/>
+<rect x="956" y="270" width="42" height="220" rx="8" fill="#8c82ff" fill-opacity=".88"/>
+<rect x="1018" y="310" width="42" height="180" rx="8" fill="#8c82ff" fill-opacity=".88"/>
+<rect x="1080" y="210" width="42" height="280" rx="8" fill="#8c82ff" fill-opacity=".88"/>
+<rect x="1142" y="250" width="42" height="240" rx="8" fill="#8c82ff" fill-opacity=".88"/>
+<line x1="740" y1="490" x2="1230" y2="490" stroke="#ffffff" stroke-opacity=".65" stroke-width="3"/>
+<polyline points="790,370 852,300 914,340 976,240 1038,280 1100,180 1162,220" fill="none" stroke="#ffffff" stroke-opacity=".92" stroke-width="4" stroke-linejoin="round"/>
+<circle cx="790" cy="370" r="6" fill="#ffffff"/>
+<circle cx="852" cy="300" r="6" fill="#ffffff"/>
+<circle cx="914" cy="340" r="6" fill="#ffffff"/>
+<circle cx="976" cy="240" r="6" fill="#ffffff"/>
+<circle cx="1038" cy="280" r="6" fill="#ffffff"/>
+<circle cx="1100" cy="180" r="6" fill="#ffffff"/>
+<circle cx="1162" cy="220" r="6" fill="#ffffff"/>
+<rect x="70" y="84" width="260" height="44" rx="22" fill="#8c82ff"/>
+<text x="200" y="107" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="19" font-weight="700" letter-spacing="1" fill="#0a0e1a" text-anchor="middle" dominant-baseline="central">USMANJ-GRAPHICS</text>
+<text x="70" y="248" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="76" font-weight="800" fill="#ffffff">STATIX Engine</text>
+<text x="70" y="330" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="34" fill="#c8d6eb">Survey analytics dashboard — OpenGL +</text>
+<text x="70" y="376" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="34" fill="#c8d6eb">ImGui</text>
+<line x1="70" y1="428" x2="300" y2="428" stroke="#8c82ff" stroke-width="5"/>
+<text x="70" y="552" font-family="Consolas, 'Courier New', monospace" font-size="25" fill="#8c82ff">C++ · OpenGL · Dear ImGui</text>
+<text x="70" y="592" font-family="Consolas, 'Courier New', monospace" font-size="21" fill="#8c9bb4">github.com/UsmanJ-Graphics/Statistical-tool</text>
+</svg>
